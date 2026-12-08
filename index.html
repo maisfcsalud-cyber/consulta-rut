@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self' https://script.google.com https://script.googleusercontent.com; img-src data:; form-action 'none'; base-uri 'none'">
+<meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer">
+<script>window.CONSULTA_API='https://script.google.com/macros/s/AKfycbyJxYUReMuj0t-8KXt5dPiFHvYBdFhLrOLs-zfl4b5RXGHo6SOj9-8p4D_sLOOl5Frgmg/exec';</script>
+<title>Consulta de RUT · CESFAM Coltauco</title>
+<style>
+:root{--bg:#f5f4f0;--card:#fcfcfb;--ink:#1d1d1b;--ink2:#55554f;--mut:#86857d;--line:#e1e0d9;--line2:#c3c2b7;--pri:#2f5d62;--soft:#e3ecea}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 "IBM Plex Sans",system-ui,sans-serif;color-scheme:light}
+.wrap{max-width:1000px;margin:0 auto;padding:20px 22px 60px}
+header{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:14px}
+h1{font-size:22px;margin:0 0 4px;font-weight:700;letter-spacing:-.01em}h2{font-size:15px;margin:0 0 10px}
+.sub,.muted{color:var(--ink2);font-size:13px}.muted{color:var(--mut)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+textarea,input{font:inherit;width:100%;border:1px solid var(--line2);border-radius:8px;padding:8px 10px;background:#fff;color:var(--ink)}
+textarea{min-height:110px;resize:vertical}
+label{display:block;font-size:12px;color:var(--ink2);margin-bottom:10px}label>span{display:block;margin-bottom:4px}
+button{font:inherit;cursor:pointer;border:1px solid var(--line2);background:#fff;border-radius:8px;padding:8px 14px;color:var(--ink)}
+button.primary{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:600}button:disabled{opacity:.5;cursor:default}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.row.end{justify-content:flex-end}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}.tile b{display:block;font-size:24px;line-height:1.1}.tile span{font-size:12px;color:var(--ink2)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap}th{font-size:12px;color:var(--ink2);font-weight:600}
+.badge{display:inline-flex;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;border:1px solid var(--line)}
+.si{color:#0a6b0a;background:#e8f6e8;border-color:#bfe3bf}.no{color:#9e2323;background:#fbe9e9;border-color:#efbcbc}.dud{color:#7a5300;background:#fff5dc;border-color:#f5d993}
+.warn{background:#fff5dc;border:1px solid #f5d993;border-radius:10px;padding:10px 14px;margin-bottom:14px}.warn ul{margin:0;padding-left:18px}
+.error{color:#9e2323}
+dialog{border:1px solid var(--line2);border-radius:14px;padding:22px;max-width:380px;width:92%}dialog::backdrop{background:var(--bg);opacity:1}
+#acceso .field{margin-bottom:10px}
+@media print{.noprint{display:none!important}}
+</style></head><body><div class="wrap">
+<header><div><h1>Consulta de RUT</h1><div class="sub">CESFAM Coltauco · ¿Está en ECICEP, EMP, EMPAM o PAP?</div></div><div class="row noprint"><span class="muted" id="quien"></span><button id="salir" hidden>Salir</button></div></header>
+<div class="card noprint"><p class="sub" style="margin-top:0">Pega uno o varios RUT (con o sin puntos y guion, uno por línea o separados por coma) o carga un archivo de texto o CSV. Solo se muestra <b>si la persona aparece en cada registro y la fecha del último registro</b>; no se traen datos clínicos.</p>
+<label><span>RUT</span><textarea id="ruts" placeholder="12.345.678-5"></textarea></label>
+<div class="row"><button class="primary" id="ok">Consultar</button><label style="margin:0"><input type="file" id="arch" accept=".txt,.csv,text/plain,text/csv" style="display:none"><button type="button" id="cargar">Cargar archivo…</button></label><button id="limpiar">Limpiar</button><span class="muted" id="cuenta"></span></div></div>
+<div id="res"></div>
+<p class="muted">Los accesos quedan anotados en la bitácora del equipo ECICEP (quién consultó y cuántos RUT, no cuáles).</p>
+</div>
+<script>
+'use strict';
+const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const cleanRut = r => String(r ?? '').toUpperCase().replace(/[^0-9K]/g, '').replace(/^0+/, '');
+function rutDV(body) { let s = 0, m = 2; for (let i = body.length - 1; i >= 0; i--) { s += +body[i] * m; m = m === 7 ? 2 : m + 1; } const r = 11 - s % 11; return r === 11 ? '0' : r === 10 ? 'K' : String(r); }
+const rutOK = r => { const c = cleanRut(r); return /^\d{6,8}[0-9K]$/.test(c) && rutDV(c.slice(0, -1)) === c.slice(-1); };
+const fmtRut = r => { const c = cleanRut(r); return /^\d{6,8}[0-9K]$/.test(c) ? c.slice(0, -1).replace(/\B(?=(\d{3})+(?!\d))/g, '.') + '-' + c.slice(-1) : String(r ?? '').trim(); };
+const fdate = iso => /^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? iso.split('-').reverse().join('-') : '';
+// saca los RUT de cualquier texto, aunque venga mezclado con nombres u otras columnas
+const sacarRuts = t => { const v = new Set(), out = []; for (const m of String(t).matchAll(/\b\d{1,2}(?:\.?\d{3}){2}\s*-?\s*[\dkK]\b|\b\d{6,8}\s*-?\s*[\dkK]\b/g)) { const c = cleanRut(m[0]); if (c && !v.has(c)) { v.add(c); out.push(c); } } return out; };
+/* ----- acceso con código al correo institucional (misma sesión que la app ECICEP) ----- */
+const API = window.CONSULTA_API;
+async function api(cuerpo) {
+  let r, j;
+  try { r = await fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(cuerpo) }); }
+  catch { throw new Error('Sin conexión. Revisa tu internet e inténtalo de nuevo.'); }
+  try { j = await r.json(); } catch { throw new Error('El servidor no respondió como se esperaba.'); }
+  if (!j.ok) { const e = new Error(j.error || 'Error'); e.sesion = !!j.sesion; throw e; }
+  return j;
+}
+let sesion = null;
+try { sesion = JSON.parse(localStorage.getItem('ecicep-ses')); } catch { /* sin sesión */ }
+if (sesion && !(sesion.exp > Date.now())) sesion = null;
+const guardarSesion = s => { sesion = s; try { s ? localStorage.setItem('ecicep-ses', JSON.stringify(s)) : localStorage.removeItem('ecicep-ses'); } catch { /* sin almacenamiento */ } };
+const mostrarQuien = () => { $('#quien').textContent = sesion ? sesion.email : ''; $('#salir').hidden = !sesion; };
+let accediendo = null;
+function ingresar() {
+  if (accediendo) return accediendo;
+  return accediendo = new Promise(listo => {
+    let correo = '';
+    try { correo = localStorage.getItem('ecicep-correo') || ''; } catch { /* sin preferencia */ }
+    const d = document.createElement('dialog'); d.id = 'acceso';
+    d.innerHTML = `<h2>Consulta de RUT</h2><p class="muted">Ingresa con tu correo institucional de Coltauco. Te enviaremos un código de acceso.</p>
+      <form id="f1"><label class="field"><span>Correo</span><input type="email" name="correo" required autocomplete="email" placeholder="nombre@coltauco.cl" value="${esc(correo)}"></label><button class="primary">Enviar código</button></form>
+      <form id="f2" hidden><label class="field"><span>Código de 6 dígitos</span><input name="codigo" required inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000"></label><div class="row"><button class="primary">Entrar</button><button type="button" id="otro">Otro correo o código nuevo</button></div></form>
+      <p id="msg" role="status" class="muted"></p>`;
+    document.body.appendChild(d);
+    d.oncancel = e => e.preventDefault();
+    d.addEventListener('keydown', e => { if (e.key === 'Escape') e.preventDefault(); });
+    d.showModal();
+    const msg = t => $('#msg', d).textContent = t;
+    const ocupado = async (form, texto, fn) => { const b = $('button', form); b.disabled = true; msg(texto); try { await fn(); } catch (e) { msg('⚠ ' + e.message); } b.disabled = false; };
+    $('#f1', d).onsubmit = e => {
+      e.preventDefault();
+      correo = e.target.elements.correo.value.trim().toLowerCase();
+      if (!correo.endsWith('@coltauco.cl')) return msg('⚠ Usa tu correo @coltauco.cl.');
+      ocupado(e.target, 'Enviando…', async () => {
+        await api({ accion: 'pedirCodigo', email: correo });
+        $('#f1', d).hidden = true; $('#f2', d).hidden = false; $('[name=codigo]', d).value = ''; $('[name=codigo]', d).focus();
+        msg(`Te enviamos un código a ${correo}. Vence en 10 minutos; revisa también la carpeta de spam.`);
+      });
+    };
+    $('#otro', d).onclick = () => { $('#f2', d).hidden = true; $('#f1', d).hidden = false; msg(''); };
+    $('#f2', d).onsubmit = e => {
+      e.preventDefault();
+      ocupado(e.target, 'Comprobando…', async () => {
+        const j = await api({ accion: 'verificarCodigo', email: correo, codigo: e.target.elements.codigo.value });
+        guardarSesion({ token: j.token, email: j.email, exp: j.exp });
+        try { localStorage.setItem('ecicep-correo', correo); } catch { /* sin preferencia */ }
+        mostrarQuien(); accediendo = null; d.close(); d.remove(); listo();
+      });
+    };
+  });
+}
+async function srv(fn, ...args) {
+  if (!sesion) await ingresar();
+  const llamar = async () => (await api({ accion: 'llamar', token: sesion.token, fn, args })).resultado;
+  try { return await llamar(); }
+  catch (e) { if (!e.sesion) throw e; guardarSesion(null); mostrarQuien(); await ingresar(); return llamar(); }
+}
+$('#salir').onclick = async () => { try { await api({ accion: 'llamar', token: sesion.token, fn: 'apiSalir', args: [] }); } catch { /* se borra igual */ } guardarSesion(null); location.reload(); };
+/* ----- consulta ----- */
+const FUENTES = ['ECICEP', 'EMP', 'EMPAM', 'PAP'];
+let ultima = null, filtro = '';
+const AVISO = { 'sin configurar': 'aún no está configurada', 'sin acceso': 'no se pudo abrir su hoja', 'sin columna RUT': 'no se encontró la columna de RUT en su hoja' };
+async function consultar(ruts) {
+  const box = $('#res'); $('#ok').disabled = true;
+  const res = {}; let fuentes = [];
+  try {
+    for (let i = 0; i < ruts.length; i += 400) {
+      box.innerHTML = `<div class="card">Consultando… ${Math.min(i + 400, ruts.length)} de ${ruts.length}</div>`;
+      const r = JSON.parse(await srv('apiConsultaRut', JSON.stringify(ruts.slice(i, i + 400)))); fuentes = r.fuentes; Object.assign(res, r.res);
+    }
+  } catch (x) { box.innerHTML = `<p class="error">No se pudo consultar: ${esc(x.message)}</p>`; return; }
+  finally { $('#ok').disabled = false; }
+  ultima = { ruts, res, estado: Object.fromEntries(fuentes.map(f => [f.id, f.estado])), fuentes }; filtro = ''; dibujar();
+}
+const dato = (r, id) => ultima.res[r]?.[id];
+const celdaTexto = (r, id) => ultima.estado[id] !== 'ok' ? 'sin dato' : dato(r, id) ? 'Sí' + (id === 'ECICEP' ? ` (${dato(r, id)[2].toLowerCase()})` : dato(r, id)[1] ? ` (último ${fdate(dato(r, id)[1])})` : '') : 'No';
+const celdaHtml = (r, id) => {
+  if (ultima.estado[id] !== 'ok') return '<span class="muted">—</span>';
+  const d = dato(r, id); if (!d) return '<span class="badge no">No</span>';
+  return `<span class="badge si">Sí</span> <span class="muted">${id === 'ECICEP' ? esc(d[2].toLowerCase()) : d[1] ? 'último ' + fdate(d[1]) : ''}</span>`;
+};
+function dibujar() {
+  const { ruts, fuentes } = ultima, box = $('#res'), ok = FUENTES.filter(id => ultima.estado[id] === 'ok');
+  const cuenta = id => ruts.filter(r => dato(r, id)).length;
+  const filtros = { '': () => true, alguna: r => ok.some(id => dato(r, id)), ninguna: r => !ok.some(id => dato(r, id)) };
+  FUENTES.forEach(id => { if (ultima.estado[id] === 'ok') { filtros['en' + id] = r => !!dato(r, id); filtros['sin' + id] = r => !dato(r, id); } });
+  const lista = ruts.filter(filtros[filtro] || filtros['']);
+  const avisos = fuentes.filter(f => f.estado !== 'ok').map(f => `<li><b>${esc(f.id)}</b>: ${AVISO[f.estado] || esc(f.estado)}.</li>`).join('');
+  box.innerHTML = (avisos ? `<div class="warn"><ul>${avisos}</ul></div>` : '') +
+    `<div class="tiles"><div class="tile"><b>${ruts.length}</b><span>RUT consultados</span></div>${FUENTES.map(id => `<div class="tile"><b>${ultima.estado[id] === 'ok' ? cuenta(id) : '—'}</b><span>En ${id}</span></div>`).join('')}</div>` +
+    `<div class="card"><div class="row noprint" style="margin-bottom:10px"><label style="margin:0">Mostrar <select id="fil" style="font:inherit;padding:6px 8px;border-radius:8px;border:1px solid var(--line2)"><option value="">Todos</option><option value="alguna">En alguna aplicación</option><option value="ninguna">En ninguna</option>${ok.map(id => `<option value="en${id}">Solo los que están en ${id}</option><option value="sin${id}">Los que faltan en ${id}</option>`).join('')}</select></label><span class="muted">${lista.length} de ${ruts.length}</span><span style="flex:1"></span><button id="csv">Descargar CSV</button><button id="imp">Imprimir</button></div>` +
+    `<div class="scroll"><table><tr><th>RUT</th>${FUENTES.map(id => `<th>${id}</th>`).join('')}</tr>${lista.slice(0, 600).map(r => `<tr><td>${esc(fmtRut(r))}${rutOK(r) ? '' : ' <span class="badge dud" title="El dígito verificador no coincide">RUT dudoso</span>'}</td>${FUENTES.map(id => `<td>${celdaHtml(r, id)}</td>`).join('')}</tr>`).join('') || '<tr><td colspan="5" class="muted">Nada coincide con el filtro.</td></tr>'}</table></div>${lista.length > 600 ? '<p class="muted">Se muestran los primeros 600; descarga el CSV para verlos todos.</p>' : ''}</div>`;
+  $('#fil').value = filtro; $('#fil').onchange = e => { filtro = e.target.value; dibujar(); };
+  $('#imp').onclick = () => print();
+  $('#csv').onclick = () => {
+    const celda = v => '"' + String(v).replace(/"/g, '""') + '"';
+    const filas = [['RUT', ...FUENTES], ...lista.map(r => [fmtRut(r), ...FUENTES.map(id => celdaTexto(r, id))])].map(f => f.map(celda).join(';')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + filas], { type: 'text/csv;charset=utf-8' })); a.download = `Consulta_RUT_${new Date().toISOString().slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  };
+}
+const leer = () => { const r = sacarRuts($('#ruts').value); $('#cuenta').textContent = r.length ? `${r.length} RUT detectados` : ''; return r; };
+$('#ruts').oninput = leer;
+$('#ok').onclick = () => { const r = leer(); if (!r.length) return $('#res').innerHTML = '<p class="error">Escribe o pega al menos un RUT.</p>'; if (r.length > 5000) return $('#res').innerHTML = '<p class="error">Máximo 5000 RUT por consulta.</p>'; consultar(r); };
+$('#limpiar').onclick = () => { $('#ruts').value = ''; $('#cuenta').textContent = ''; $('#res').innerHTML = ''; ultima = null; };
+$('#cargar').onclick = () => $('#arch').click();
+$('#arch').onchange = async e => { const f = e.target.files[0]; e.target.value = ''; if (!f) return; if (f.size > 5e6) return $('#res').innerHTML = '<p class="error">El archivo es muy grande.</p>'; $('#ruts').value = (await f.text()).slice(0, 2e6); leer(); };
+mostrarQuien();
+// entrar antes de usarla; si ya hay sesión vigente, no pide nada
+if (!sesion) ingresar();
+// permite abrir la página con un RUT: …/consulta/#12345678-5
+if (location.hash.length > 1) { const r = sacarRuts(decodeURIComponent(location.hash.slice(1))); if (r.length) { $('#ruts').value = fmtRut(r[0]); leer(); consultar(r); } }
+</script></body></html>
