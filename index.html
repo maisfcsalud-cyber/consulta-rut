@@ -57,11 +57,12 @@ async function api(cuerpo) {
   if (!j.ok) { const e = new Error(j.error || 'Error'); e.sesion = !!j.sesion; throw e; }
   return j;
 }
+// con contraseña compartida la sesión se guarda aparte; con correo es la misma de la app ECICEP
+const CLAVE_ES = s => s && s.email === 'clave compartida', LLAVE = s => CLAVE_ES(s) ? 'consulta-ses' : 'ecicep-ses';
 let sesion = null;
-try { sesion = JSON.parse(localStorage.getItem('ecicep-ses')); } catch { /* sin sesión */ }
-if (sesion && !(sesion.exp > Date.now())) sesion = null;
-const guardarSesion = s => { sesion = s; try { s ? localStorage.setItem('ecicep-ses', JSON.stringify(s)) : localStorage.removeItem('ecicep-ses'); } catch { /* sin almacenamiento */ } };
-const mostrarQuien = () => { $('#quien').textContent = sesion ? sesion.email : ''; $('#salir').hidden = !sesion; };
+for (const k of ['consulta-ses', 'ecicep-ses']) { try { const s = JSON.parse(localStorage.getItem(k)); if (s && s.exp > Date.now()) { sesion = s; break; } } catch { /* sin sesión */ } }
+const guardarSesion = s => { const antes = sesion; sesion = s; try { if (s) localStorage.setItem(LLAVE(s), JSON.stringify(s)); else if (antes) localStorage.removeItem(LLAVE(antes)); } catch { /* sin almacenamiento */ } };
+const mostrarQuien = () => { $('#quien').textContent = sesion ? (CLAVE_ES(sesion) ? 'Acceso con contraseña' : sesion.email) : ''; $('#salir').hidden = !sesion; };
 let accediendo = null;
 function ingresar() {
   if (accediendo) return accediendo;
@@ -69,8 +70,9 @@ function ingresar() {
     let correo = '';
     try { correo = localStorage.getItem('ecicep-correo') || ''; } catch { /* sin preferencia */ }
     const d = document.createElement('dialog'); d.id = 'acceso';
-    d.innerHTML = `<h2>Consulta de RUT</h2><p class="muted">Ingresa con tu correo institucional de Coltauco. Te enviaremos un código de acceso.</p>
-      <form id="f1"><label class="field"><span>Correo</span><input type="email" name="correo" required autocomplete="email" placeholder="nombre@coltauco.cl" value="${esc(correo)}"></label><button class="primary">Enviar código</button></form>
+    d.innerHTML = `<h2>Consulta de RUT</h2><p class="muted">Entra con la contraseña de la consulta o con tu correo institucional (te enviamos un código).</p>
+      <form id="f0"><label class="field"><span>Contraseña de la consulta</span><input type="password" name="clave" required autocomplete="current-password"></label><div class="row"><button class="primary">Entrar</button><button type="button" id="aCorreo">Entrar con mi correo @coltauco.cl</button></div></form>
+      <form id="f1" hidden><label class="field"><span>Correo</span><input type="email" name="correo" required autocomplete="email" placeholder="nombre@coltauco.cl" value="${esc(correo)}"></label><div class="row"><button class="primary">Enviar código</button><button type="button" id="aClave">Usar la contraseña</button></div></form>
       <form id="f2" hidden><label class="field"><span>Código de 6 dígitos</span><input name="codigo" required inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="000000"></label><div class="row"><button class="primary">Entrar</button><button type="button" id="otro">Otro correo o código nuevo</button></div></form>
       <p id="msg" role="status" class="muted"></p>`;
     document.body.appendChild(d);
@@ -85,11 +87,21 @@ function ingresar() {
       if (!correo.endsWith('@coltauco.cl')) return msg('⚠ Usa tu correo @coltauco.cl.');
       ocupado(e.target, 'Enviando…', async () => {
         await api({ accion: 'pedirCodigo', email: correo });
-        $('#f1', d).hidden = true; $('#f2', d).hidden = false; $('[name=codigo]', d).value = ''; $('[name=codigo]', d).focus();
+        $('#f0', d).hidden = true; $('#f1', d).hidden = true; $('#f2', d).hidden = false; $('[name=codigo]', d).value = ''; $('[name=codigo]', d).focus();
         msg(`Te enviamos un código a ${correo}. Vence en 10 minutos; revisa también la carpeta de spam.`);
       });
     };
-    $('#otro', d).onclick = () => { $('#f2', d).hidden = true; $('#f1', d).hidden = false; msg(''); };
+    const ver = id => { ['f0', 'f1', 'f2'].forEach(x => $('#' + x, d).hidden = x !== id); msg(''); };
+    $('#aCorreo', d).onclick = () => ver('f1'); $('#aClave', d).onclick = () => ver('f0');
+    $('#f0', d).onsubmit = e => {
+      e.preventDefault();
+      ocupado(e.target, 'Comprobando…', async () => {
+        const j = await api({ accion: 'entrarClave', clave: e.target.elements.clave.value });
+        guardarSesion({ token: j.token, email: j.email, exp: j.exp });
+        mostrarQuien(); accediendo = null; d.close(); d.remove(); listo();
+      });
+    };
+    $('#otro', d).onclick = () => ver('f1');
     $('#f2', d).onsubmit = e => {
       e.preventDefault();
       ocupado(e.target, 'Comprobando…', async () => {
